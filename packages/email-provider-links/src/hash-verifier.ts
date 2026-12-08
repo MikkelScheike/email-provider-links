@@ -24,7 +24,7 @@ const KNOWN_GOOD_HASHES = {
   'emailproviders.json': '1caf91936ee4bf328764e1fbe385983ad717275b78240fc0dda9fd89362416a7',
 
   // You can add hashes for other critical files
-  'package.json': '5b088971a29fffdcd30d9b850cbd3766ff37bbf22b4baa8b274854c0f8a55bf0',
+  'package.json': '5ae39200c24252efbb2afbd01a93f7b8d5011bee70ebb347b51e008e80bfd8b2',
 };
 
 export interface HashVerificationResult {

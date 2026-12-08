@@ -8,6 +8,7 @@
 import { loadProviders, clearCache } from '../src/provider-loader';
 import {
   hostnameMatchesPattern,
+  isPublicDnsName,
   createConcurrentDNSDetector,
   resetDnsRateLimiter,
   setDnsRateLimit,
@@ -60,6 +61,27 @@ describe('Quality review regressions', () => {
       expect(hostnameMatchesPattern('notgoogle.com', 'google.com')).toBe(false);
       expect(hostnameMatchesPattern('aspmx.evil.com', 'aspmx')).toBe(false);
       expect(hostnameMatchesPattern('mail.protonmail.ch', 'mail')).toBe(false);
+    });
+  });
+
+  describe('public DNS names', () => {
+    it('allows normal and punycode hostnames', () => {
+      expect(isPublicDnsName('mail.example.com')).toBe(true);
+      expect(isPublicDnsName('xn--e1afmkfd.xn--p1ai')).toBe(true);
+    });
+
+    it('rejects addresses, single labels, and private suffixes before lookup', async () => {
+      expect(isPublicDnsName('localhost')).toBe(false);
+      expect(isPublicDnsName('com')).toBe(false);
+      expect(isPublicDnsName('127.0.0.1')).toBe(false);
+      expect(isPublicDnsName('metadata.google.internal')).toBe(false);
+      expect(isPublicDnsName('printer.local')).toBe(false);
+
+      const detector = createConcurrentDNSDetector([]);
+      const result = await detector.detectProvider('metadata.google.internal');
+      expect(result.provider).toBeNull();
+      expect(result.timing.mx).toBe(0);
+      expect(result.timing.txt).toBe(0);
     });
   });
 

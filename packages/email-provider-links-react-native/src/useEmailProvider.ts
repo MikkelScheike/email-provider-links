@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { Linking } from 'react-native';
 import { lookupEmailProvider } from './lookup';
+import { isSafeHttpsLoginUrl } from './providers';
 import type { LookupResult } from './types';
 
 export interface UseEmailProviderResult extends LookupResult {
@@ -13,7 +14,7 @@ export function useEmailProvider(email: string): UseEmailProviderResult {
   const loginUrl = result.provider?.loginUrl ?? null;
 
   const openLogin = useCallback(async () => {
-    if (!loginUrl) {
+    if (!loginUrl || !isSafeHttpsLoginUrl(loginUrl)) {
       return false;
     }
     await Linking.openURL(loginUrl);

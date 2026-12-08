@@ -9,6 +9,36 @@ interface RawProvider {
   alias?: unknown;
 }
 
+function isAddressOrLocalHost(hostname: string): boolean {
+  const bare = hostname.startsWith('[') && hostname.endsWith(']')
+    ? hostname.slice(1, -1)
+    : hostname;
+  const host = bare.toLowerCase().replace(/\.+$/, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.includes(':')
+  ) {
+    return true;
+  }
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+}
+
+export function isSafeHttpsLoginUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && url.username === ''
+      && url.password === ''
+      && !url.hostname.includes('\\')
+      && !isAddressOrLocalHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function isProviderType(value: unknown): value is ProviderType {
   return value === 'public_provider' || value === 'custom_provider' || value === 'proxy_service';
 }
@@ -35,7 +65,7 @@ function readProvider(value: RawProvider): KnownProvider | null {
 
   const provider: KnownProvider = {
     companyProvider: value.companyProvider,
-    loginUrl: typeof value.loginUrl === 'string' ? value.loginUrl : null,
+    loginUrl: typeof value.loginUrl === 'string' && isSafeHttpsLoginUrl(value.loginUrl) ? value.loginUrl : null,
     domains,
     type: value.type
   };

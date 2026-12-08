@@ -2,7 +2,7 @@
   "name": "email-provider-links-workspace",
   "private": true,
   "description": "Workspace for the email provider links Node library and React Native package",
-  "packageManager": "pnpm@12.4.1",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "build": "pnpm --filter @mikkelscheike/email-provider-links run build && pnpm --filter @mikkelscheike/email-provider-links-react-native run build",
     "test": "pnpm --filter @mikkelscheike/email-provider-links run test && pnpm --filter @mikkelscheike/email-provider-links run build && pnpm --filter @mikkelscheike/email-provider-links-react-native run test",
@@ -20,7 +20,7 @@
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^11.0.1",
-    "@semantic-release/github": "^12.0.10",
+    "@semantic-release/github": "^12.0.11",
     "@semantic-release/npm": "^13.2.0",
     "@semantic-release/release-notes-generator": "^14.1.1",
     "conventional-changelog-conventionalcommits": "^10.4.1",

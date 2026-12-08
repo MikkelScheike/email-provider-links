@@ -6,6 +6,7 @@
  */
 
 import { readFileSync } from 'fs';
+import { isIP } from 'net';
 import { verifyProvidersIntegrity } from './hash-verifier';
 import type { ProvidersData } from './schema';
 import { domainToPunycode } from './idn';
@@ -83,6 +84,35 @@ const URL_SHORTENERS = [
   'buff.ly'
 ];
 
+const NON_PUBLIC_HOST_SUFFIXES = [
+  '.localhost',
+  '.local',
+  '.internal',
+  '.intranet',
+  '.localdomain'
+];
+
+function bareHostname(hostname: string): string {
+  if (hostname.startsWith('[') && hostname.endsWith(']')) {
+    return hostname.slice(1, -1);
+  }
+  return hostname;
+}
+
+function isSuspiciousHostname(hostname: string): boolean {
+  const bare = bareHostname(hostname).toLowerCase().replace(/\.+$/, '');
+  if (!bare || isIP(bare) !== 0) {
+    return true;
+  }
+  if (
+    bare === 'localhost' ||
+    NON_PUBLIC_HOST_SUFFIXES.some(suffix => bare.endsWith(suffix))
+  ) {
+    return true;
+  }
+  return SUSPICIOUS_PATTERNS.some(pattern => pattern.test(bare));
+}
+
 type ProviderUrlLike = {
   companyProvider?: string;
   loginUrl?: string | null;
@@ -136,7 +166,8 @@ export function validateEmailProviderUrl(
         urlToCheck.includes('about:') ||
         urlToCheck.includes('<script') ||
         urlToCheck.includes('onload=') ||
-        urlToCheck.includes('onerror=')
+        urlToCheck.includes('onerror=') ||
+        urlToCheck.includes('\\')
       ) {
         return {
           isValid: false,
@@ -151,6 +182,14 @@ export function validateEmailProviderUrl(
     const domain = domainToPunycode(urlObj.hostname.toLowerCase());
     const normalizedUrl = urlObj.toString();
 
+    if (urlObj.username !== '' || urlObj.password !== '') {
+      return {
+        isValid: false,
+        reason: 'URL must not include credentials',
+        domain
+      };
+    }
+
     // Must use HTTPS
     if (urlObj.protocol !== 'https:') {
       return {
@@ -160,15 +199,12 @@ export function validateEmailProviderUrl(
       };
     }
 
-    // Check for suspicious patterns
-    for (const pattern of SUSPICIOUS_PATTERNS) {
-      if (pattern.test(domain)) {
-        return {
-          isValid: false,
-          reason: 'URL contains suspicious patterns',
-          domain
-        };
-      }
+    if (isSuspiciousHostname(domain)) {
+      return {
+        isValid: false,
+        reason: 'URL contains suspicious patterns',
+        domain
+      };
     }
 
     // Check for URL shorteners

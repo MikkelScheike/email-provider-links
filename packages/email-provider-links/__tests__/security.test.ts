@@ -102,6 +102,18 @@ describe('Security - URL Validation', () => {
       });
     });
 
+    test('should reject credentials embedded in an allowlisted URL', () => {
+      const result = validateEmailProviderUrl('https://user:pass@mail.google.com/mail/');
+      expect(result.isValid).toBe(false);
+      expect(result.reason).toBe('URL must not include credentials');
+    });
+
+    test('should reject loopback addresses that are not dotted IPv4', () => {
+      const result = validateEmailProviderUrl('https://[::1]/webmail');
+      expect(result.isValid).toBe(false);
+      expect(result.reason).toBe('URL contains suspicious patterns');
+    });
+
     test('should reject suspicious patterns', () => {
       const suspiciousUrls = [
         'https://192.168.1.1/webmail',

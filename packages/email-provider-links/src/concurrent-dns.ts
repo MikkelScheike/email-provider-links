@@ -7,6 +7,7 @@
 
 import { promisify } from 'util';
 import { resolveMx, resolveTxt } from 'dns';
+import { isIP } from 'net';
 import { EmailProvider } from './api';
 import { DnsConstants, isTestEnvironment } from './constants';
 
@@ -16,6 +17,33 @@ const resolveTxtAsync = promisify(resolveTxt);
 
 type MXRecordLike = { exchange?: string };
 type TXTRecordLike = string;
+
+const PRIVATE_DNS_SUFFIXES = [
+  '.localhost',
+  '.local',
+  '.internal',
+  '.intranet',
+  '.localdomain',
+  '.home',
+  '.lan',
+  '.corp',
+  '.arpa'
+];
+
+/**
+ * Hostnames that are safe to send to a recursive resolver.
+ * Rejects addresses, single-label names, and private-use suffixes.
+ */
+export function isPublicDnsName(hostname: string): boolean {
+  const host = hostname.toLowerCase().trim().replace(/\.+$/, '');
+  if (!host || host.includes('..') || isIP(host) !== 0) {
+    return false;
+  }
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) {
+    return false;
+  }
+  return !PRIVATE_DNS_SUFFIXES.some(suffix => host.endsWith(suffix));
+}
 
 /**
  * True when hostname equals pattern or is a DNS subdomain of pattern.
@@ -259,9 +287,6 @@ export class ConcurrentDNSDetector {
    * Detect provider for a domain using concurrent DNS lookups
    */
   async detectProvider(domain: string): Promise<ConcurrentDNSResult> {
-    // Enforce process-wide DNS rate limit before any network I/O
-    dnsRateLimiter.acquire();
-
     const startTime = Date.now();
     const normalizedDomain = domain.toLowerCase().trim().replace(/\.+$/, '');
 
@@ -279,6 +304,14 @@ export class ConcurrentDNSDetector {
         fallbackUsed: false
       } : undefined
     };
+
+    if (!isPublicDnsName(normalizedDomain)) {
+      result.timing.total = Date.now() - startTime;
+      return result;
+    }
+
+    // Enforce process-wide DNS rate limit before any network I/O
+    dnsRateLimiter.acquire();
 
     try {
       let queries: DNSQueryResult[];
@@ -720,6 +753,18 @@ const dnsResultCache = new Map<string, { expires: number; result: ConcurrentDNSR
 let cachedDetectorProviders: EmailProvider[] | null = null;
 let cachedDetectorKey = '';
 let cachedDetector: ConcurrentDNSDetector | null = null;
+const providerSetIds = new WeakMap<EmailProvider[], number>();
+let nextProviderSetId = 1;
+
+function providerSetId(providers: EmailProvider[]): number {
+  const existing = providerSetIds.get(providers);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const id = nextProviderSetId++;
+  providerSetIds.set(providers, id);
+  return id;
+}
 
 export function clearDnsResultCache(): void {
   dnsResultCache.clear();
@@ -773,7 +818,7 @@ export async function detectProviderConcurrent(
   config?: Partial<ConcurrentDNSConfig>
 ): Promise<ConcurrentDNSResult> {
   const normalizedDomain = domain.toLowerCase().trim().replace(/\.+$/, '');
-  const cacheKey = `${normalizedDomain}|${config?.timeout ?? DEFAULT_CONFIG.timeout}|${config?.enableParallel !== false}|${!!config?.collectDebugInfo}`;
+  const cacheKey = `${providerSetId(providers)}|${normalizedDomain}|${config?.timeout ?? DEFAULT_CONFIG.timeout}|${config?.enableParallel !== false}|${!!config?.collectDebugInfo}`;
   const now = Date.now();
   const cached = dnsResultCache.get(cacheKey);
   if (cached && cached.expires > now) {
